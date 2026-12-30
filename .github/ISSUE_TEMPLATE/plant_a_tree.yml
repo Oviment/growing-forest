@@ -1,0 +1,48 @@
+name: 种下一棵树
+description: |
+  用一句话种一棵树。审核通过后会追加进森林，本 Issue 会收到回复并关闭。
+
+  投稿规则：
+  - 一句话不超过 40 字；树的名字不超过 6 个字；颜色从给定的 8 种中选择。
+  - 不许含链接、域名、邮箱、电话、社交账号等联系方式。
+  - 不许含攻击性、仇恨、威胁或低俗内容。
+  - 不许含广告、拉群、刷单、扫码引导、连续重复字符、全大写喊话等垃圾特征。
+  - 不通过时会在 Issue 里写明具体命中的规则编号与原因。
+  - 仓库只保存匿名编号与提交时间，不保存投稿人信息。
+title: "种树："
+labels: ["tree"]
+body:
+  - type: input
+    id: sentence
+    attributes:
+      label: 一句话
+      description: 不超过 40 字；不许含链接、联系方式、攻击性内容
+      placeholder: 晚风把路灯吹得很轻
+    validations:
+      required: true
+
+  - type: dropdown
+    id: color
+    attributes:
+      label: 颜色
+      description: 从 8 种颜色中选一种
+      options:
+        - 松绿
+        - 苔绿
+        - 枫红
+        - 琥珀
+        - 靛蓝
+        - 雾蓝
+        - 墨灰
+        - 樱粉
+    validations:
+      required: true
+
+  - type: input
+    id: name
+    attributes:
+      label: 词
+      description: 不超过 6 个字，作为这棵树的名字；同样不许含链接或联系方式
+      placeholder: 晚风
+    validations:
+      required: true

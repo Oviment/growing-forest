@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>growing-forest · 一片会长大的森林</title>
+<style>
+  :root {
+    --paper: #f6f4ee;
+    --ink: #2e332f;
+    --muted: #6e746d;
+    --line: #d9d6cc;
+    --accent: #3f6b4f;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--paper); color: var(--ink);
+    font-family: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1560px; margin: 0 auto; padding: 28px 32px 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 16px; }
+  h1 { font-size: 26px; font-weight: 500; letter-spacing: .08em; margin: 0; }
+  h1 small { font-size: 13px; color: var(--muted); letter-spacing: .02em; margin-left: 12px; }
+  .stats { font-size: 13px; color: var(--muted); display: flex; gap: 22px; flex-wrap: wrap; }
+  .stats b { color: var(--ink); font-weight: 600; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 18px 0 14px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .swatch { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 20px; padding: 4px 10px; font-size: 12px; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 6px; }
+  .swatch .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .swatch[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: #fffdf8; }
+  .spacer { flex: 1; }
+  .ctrl { border: 1px solid var(--line); background: transparent; color: var(--ink); padding: 5px 12px; font-size: 12px; border-radius: 4px; cursor: pointer; font-family: inherit; }
+  .ctrl:disabled { opacity: .4; cursor: default; }
+  .ctrl:hover:not(:disabled) { border-color: var(--ink); }
+  .stage { border: 1px solid var(--line); background: linear-gradient(180deg, #f2efe6 0%, var(--paper) 42%, var(--paper) 100%); position: relative; }
+  #forest { display: block; width: 100%; height: auto; }
+  .tree { cursor: pointer; }
+  .tree .hit { fill: transparent; }
+  .tree:hover .crown { stroke-width: 2.1; }
+  .tree.selected .crown { stroke-width: 2.4; }
+  .footer-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .pages { display: flex; align-items: center; gap: 8px; }
+  .lower { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, .8fr); gap: 24px; margin-top: 26px; }
+  .panel { border-top: 1px solid var(--line); padding-top: 14px; }
+  .panel h2 { font-size: 14px; font-weight: 500; margin: 0 0 10px; letter-spacing: .05em; }
+  .note { font-size: 12px; color: var(--muted); }
+  #list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
+  #list li { padding: 6px 8px; border-bottom: 1px dashed var(--line); font-size: 13px; display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
+  #list li:hover { background: #efece3; }
+  #list .num { color: var(--muted); font-size: 11px; min-width: 34px; }
+  #list .word { color: var(--accent); font-size: 12px; margin-left: auto; white-space: nowrap; }
+  #list .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #tooltip { position: fixed; pointer-events: none; z-index: 20; display: none; max-width: 300px; background: #fffdf8; border: 1px solid var(--line); box-shadow: 0 4px 18px rgba(46,51,47,.08); padding: 8px 12px; font-size: 13px; }
+  #tooltip .t-name { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+  #card { position: fixed; z-index: 30; display: none; right: 28px; bottom: 28px; width: 290px; background: #fffdf8; border: 1px solid var(--line); box-shadow: 0 8px 30px rgba(46,51,47,.12); padding: 16px 18px; }
+  #card .close { float: right; border: 0; background: transparent; cursor: pointer; font-size: 16px; color: var(--muted); line-height: 1; }
+  #card h3 { margin: 0 0 8px; font-size: 15px; font-weight: 500; }
+  #card .sentence { font-size: 16px; margin: 8px 0 12px; }
+  #card .meta { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+  #status { color: #8a4b3c; font-size: 13px; }
+  @media (max-width: 900px) { .lower { grid-template-columns: 1fr; } .wrap { padding: 18px 16px 36px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>growing-forest<small>一片会长大的森林</small></h1>
+    <div class="stats">
+      <span>已种下 <b id="stat-count">0</b> 棵</span>
+      <span>最近一棵 <b id="stat-last">—</b></span>
+      <span>共 <b id="stat-pages">0</b> 页</span>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="swatches" id="colors"></div>
+    <div class="spacer"></div>
+    <button class="ctrl" id="sort-btn" type="button">时间：正序</button>
+  </div>
+
+  <div class="stage">
+    <svg id="forest" viewBox="0 0 1600 940" role="img" aria-label="由投稿生成的森林"></svg>
+  </div>
+
+  <div class="footer-bar">
+    <div id="status"></div>
+    <div class="pages">
+      <button class="ctrl" id="prev-btn" type="button">上一页</button>
+      <span id="page-label">0 / 0</span>
+      <button class="ctrl" id="next-btn" type="button">下一页</button>
+    </div>
+  </div>
+
+  <div class="lower">
+    <div class="panel">
+      <h2>关于这片森林</h2>
+      <p class="note">
+        每棵树的位置与形状由那句话的 64 位 FNV-1a 哈希决定，同一句话永远落在同一个格子里；
+        若格子被占，则按固定线性探测顺序移到下一个空格。近处的树颜色更深，远处的树淡入雾气。
+        把一句话通过 GitHub Issue 投稿，审核通过后它就会长出来。
+      </p>
+    </div>
+    <div class="panel">
+      <h2>投稿索引</h2>
+      <ul id="list"></ul>
+    </div>
+  </div>
+</div>
+
+<div id="tooltip"></div>
+<div id="card" role="dialog" aria-label="树的详情">
+  <button class="close" id="card-close" type="button" aria-label="关闭">×</button>
+  <h3 id="card-name"></h3>
+  <div class="sentence" id="card-text"></div>
+  <div class="meta" id="card-meta"></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const CANVAS_W = 1600, CANVAS_H = 940, MARGIN_X = 40;
+  const COLS = 20, SLOT_W = 76, BANDS = 5, BAND_STEP = 160, HORIZON_Y = 80;
+  const CAPACITY = BANDS * COLS;
+  const PERSPECTIVE = [0.62, 0.72, 0.83, 0.92, 1.00];
+  const HAZE = [0.60, 0.46, 0.32, 0.17, 0.03];
+  const PAPER = [246, 244, 238];
+  const LAYER_GAP = 14, TIP_H = 18;
+  const MASK64 = 0xffffffffffffffffn;
+  const ALLOWED_COLORS = {
+    '松绿': '#3f6b4f', '苔绿': '#6d8b5b', '枫红': '#b5523c', '琥珀': '#c98a3c',
+    '靛蓝': '#405b7a', '雾蓝': '#7b9aae', '墨灰': '#4b4e52', '樱粉': '#c9878f'
+  };
+  const NS = 'http://www.w3.org/2000/svg';
+  const encoder = new TextEncoder();
+
+  function fnv64(text) {
+    let h = 0xcbf29ce484222325n;
+    const bytes = encoder.encode(text);
+    for (let i = 0; i < bytes.length; i++) {
+      h = ((h ^ BigInt(bytes[i])) * 0x100000001b3n) & MASK64;
+    }
+    return h;
+  }
+  function channel(text, salt) { return fnv64(salt + '\x1f' + text); }
+  function shadeHex(hex, band) {
+    const h = HAZE[band];
+    const f = i => Math.floor(parseInt(hex.slice(i, i + 2), 16) * (1 - h) + PAPER[(i - 1) / 2] * h + 0.5 + 1e-9);
+    return '#' + [f(1), f(3), f(5)].map(v => v.toString(16).padStart(2, '0')).join('');
+  }
+  function shape(text) {
+    const trunk = 34 + Number(channel(text, 'trunk') % 19n);
+    const layers = 2 + Number(channel(text, 'layers') % 3n);
+    const angle = 18 + Number(channel(text, 'angle') % 17n);
+    const halfCrown = 16 + Number(channel(text, 'width') % 9n);
+    const xJitter = Number(channel(text, 'jx') % 11n) - 5;
+    const lean = Number(channel(text, 'lean') % 7n) - 3;
+    const variant = Number(channel(text, 'variant') % 2n);
+    return { trunk, layers, angle, halfCrown, xJitter, lean, variant,
+      totalHeight: trunk + (layers - 1) * LAYER_GAP + TIP_H };
+  }
+  function preferredCell(text) {
+    return [Number(channel(text, 'band') % BigInt(BANDS)), Number(channel(text, 'col') % BigInt(COLS))];
+  }
+  function placeAll(trees) {
+    const occupied = new Set();
+    return trees.map(item => {
+      const [band0, col0] = preferredCell(item.text);
+      const start = band0 * COLS + col0;
+      let step = 0;
+      while (occupied.has(start + step)) step++;
+      const cell = start + step;
+      occupied.add(cell);
+      const page = Math.floor(cell / CAPACITY);
+      const local = cell % CAPACITY;
+      const band = Math.floor(local / COLS);
+      const col = local % COLS;
+      const sh = shape(item.text);
+      const scale = PERSPECTIVE[band];
+      return Object.assign({}, item, sh, {
+        page, band, col, cell, scale,
+        x: MARGIN_X + col * SLOT_W + SLOT_W / 2 + sh.xJitter,
+        y: HORIZON_Y + (band + 1) * BAND_STEP,
+        colorHex: shadeHex(ALLOWED_COLORS[item.color], band)
+      });
+    });
+  }
+
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS(NS, tag);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    return el;
+  }
+  function crownPath(t) {
+    let d = '';
+    for (let i = t.layers - 1; i >= 0; i--) {
+      const w = Math.max(7, t.halfCrown - i * 3);
+      const y = -(t.trunk + i * LAYER_GAP);
+      if (t.variant === 0) {
+        d += 'M' + (-w) + ',' + y + ' L0,' + (y - 16) + ' L' + w + ',' + y + ' ';
+      } else {
+        d += 'M' + (-w) + ',' + y + ' Q0,' + (y - 28) + ' ' + w + ',' + y + ' ';
+      }
+    }
+    return d.trim();
+  }
+  function barkPath(t) {
+    const a = t.angle * Math.PI / 180;
+    const slope = Math.tan(a);
+    let d = 'M0,0 L' + t.lean + ',' + (-t.trunk) + ' ';
+    const reach = t.halfCrown * 0.68;
+    [0.50, 0.76].forEach((f, idx) => {
+      const y = -t.trunk * f;
+      const side = idx === 0 ? 1 : -1;
+      const dx = reach * (idx === 0 ? 1 : 0.82);
+      d += 'M' + (t.lean * f) + ',' + y + ' L' + (side * dx) + ',' + (y - dx * slope) + ' ';
+    });
+    return d.trim();
+  }
+  function buildTree(t) {
+    const g = svgEl('g', {
+      class: 'tree',
+      transform: 'translate(' + t.x.toFixed(1) + ',' + t.y.toFixed(1) + ') scale(' + t.scale + ')',
+      'data-id': String(t.id)
+    });
+    g.appendChild(svgEl('rect', { class: 'hit', x: -30, y: -124, width: 60, height: 128 }));
+    const bark = shadeHex('#55524c', t.band);
+    g.appendChild(svgEl('path', { class: 'trunk', d: barkPath(t), fill: 'none', stroke: bark, 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    g.appendChild(svgEl('path', { class: 'crown', d: crownPath(t), fill: 'none', stroke: t.colorHex, 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    return g;
+  }
+  function drawBackdrop(svg) {
+    const mountain = svgEl('path', {
+      d: 'M0,196 C160,148 270,176 410,140 C540,106 660,150 790,122 C940,90 1060,146 1200,116 C1340,86 1460,140 1600,112 L1600,0 L0,0 Z',
+      fill: '#ebe8df', opacity: '0.65'
+    });
+    svg.appendChild(mountain);
+    const ridge = svgEl('path', {
+      d: 'M0,196 C160,148 270,176 410,140 C540,106 660,150 790,122 C940,90 1060,146 1200,116 C1340,86 1460,140 1600,112',
+      fill: 'none', stroke: '#dcd8cc', 'stroke-width': 1
+    });
+    svg.appendChild(ridge);
+  }
+
+  const state = {
+    trees: [], placed: [],
+    color: 'all', sort: 'asc', viewPages: [], cursor: 0, selectedId: null,
+    byId: new Map()
+  };
+  const $ = id => document.getElementById(id);
+  const forest = $('forest'), tooltip = $('tooltip'), card = $('card');
+  let layer = null;
+
+  function fmtTime(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    const pad = n => String(n).padStart(2, '0');
+    return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) +
+      ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ' UTC';
+  }
+  function chronoCompare(a, b) {
+    const ta = a.created_at || '', tb = b.created_at || '';
+    if (ta !== tb) return state.sort === 'asc' ? (ta < tb ? -1 : 1) : (ta > tb ? -1 : 1);
+    return state.sort === 'asc' ? a.id - b.id : b.id - a.id;
+  }
+  function computeViewPages() {
+    const maxPage = state.placed.length ? Math.max.apply(null, state.placed.map(t => t.page)) : 0;
+    const pages = [];
+    for (let p = 0; p <= maxPage; p++) {
+      if (state.color === 'all' || state.placed.some(t => t.page === p && t.color === state.color)) pages.push(p);
+    }
+    state.viewPages = state.sort === 'asc' ? pages : pages.slice().reverse();
+    if (state.cursor >= state.viewPages.length) state.cursor = Math.max(0, state.viewPages.length - 1);
+  }
+  function renderColors() {
+    const box = $('colors');
+    box.textContent = '';
+    const all = document.createElement('button');
+    all.type = 'button'; all.className = 'swatch'; all.textContent = '全部';
+    all.setAttribute('aria-pressed', String(state.color === 'all'));
+    all.addEventListener('click', () => { state.color = 'all'; state.cursor = 0; refresh(); });
+    box.appendChild(all);
+    Object.keys(ALLOWED_COLORS).forEach(name => {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'swatch';
+      btn.setAttribute('aria-pressed', String(state.color === name));
+      const dot = document.createElement('span'); dot.className = 'dot';
+      dot.style.background = ALLOWED_COLORS[name];
+      btn.appendChild(dot);
+      btn.appendChild(document.createTextNode(name));
+      btn.addEventListener('click', () => { state.color = name; state.cursor = 0; refresh(); });
+      box.appendChild(btn);
+    });
+  }
+  function renderForest() {
+    if (layer) layer.remove();
+    layer = svgEl('g', { id: 'trees' });
+    const page = state.viewPages[state.cursor];
+    let shown = 0;
+    if (page !== undefined) {
+      state.placed.forEach(t => {
+        if (t.page !== page) return;
+        if (state.color !== 'all' && t.color !== state.color) return;
+        layer.appendChild(buildTree(t));
+        shown++;
+      });
+    }
+    forest.appendChild(layer);
+    $('page-label').textContent = (state.viewPages.length ? state.cursor + 1 : 0) + ' / ' + state.viewPages.length;
+    $('prev-btn').disabled = state.cursor <= 0;
+    $('next-btn').disabled = state.cursor >= state.viewPages.length - 1;
+    $('status').textContent = '本页显示 ' + shown + ' 棵' + (state.color === 'all' ? '' : '（' + state.color + '）');
+  }
+  function renderList() {
+    const ul = $('list');
+    ul.textContent = '';
+    const items = state.placed.slice().filter(t => state.color === 'all' || t.color === state.color).sort(chronoCompare);
+    const frag = document.createDocumentFragment();
+    items.forEach(t => {
+      const li = document.createElement('li');
+      li.setAttribute('data-id', String(t.id));
+      const num = document.createElement('span'); num.className = 'num'; num.textContent = '#' + t.id;
+      const txt = document.createElement('span'); txt.className = 'txt'; txt.textContent = t.text;
+      const word = document.createElement('span'); word.className = 'word'; word.textContent = t.name;
+      li.appendChild(num); li.appendChild(txt); li.appendChild(word);
+      li.addEventListener('click', () => {
+        const idx = state.viewPages.indexOf(t.page);
+        if (idx >= 0) { state.cursor = idx; refresh(); showCard(t); }
+      });
+      frag.appendChild(li);
+    });
+    ul.appendChild(frag);
+  }
+  function renderStats() {
+    $('stat-count').textContent = String(state.trees.length);
+    let last = '';
+    state.trees.forEach(t => { if ((t.created_at || '') > last) last = t.created_at || ''; });
+    $('stat-last').textContent = fmtTime(last);
+    $('stat-pages').textContent = String(state.viewPages.length);
+    $('sort-btn').textContent = '时间：' + (state.sort === 'asc' ? '正序' : '倒序');
+  }
+  function refresh() {
+    computeViewPages();
+    renderForest();
+    renderList();
+    renderStats();
+    tooltip.style.display = 'none';
+  }
+  function showCard(t) {
+    if (!t) return;
+    $('card-name').textContent = t.name + ' · #' + t.id;
+    $('card-text').textContent = t.text;
+    $('card-meta').textContent = '编号：' + t.id + '\n投稿时间：' + fmtTime(t.created_at) + '\n颜色：' + t.color;
+    $('card-meta').style.whiteSpace = 'pre-line';
+    card.style.display = 'block';
+    if (layer) {
+      layer.querySelectorAll('.tree').forEach(g => g.classList.toggle('selected', g.getAttribute('data-id') === String(t.id)));
+    }
+    state.selectedId = t.id;
+  }
+  forest.addEventListener('mousemove', e => {
+    const g = e.target.closest && e.target.closest('.tree');
+    if (!g) { tooltip.style.display = 'none'; return; }
+    const t = state.byId.get(Number(g.getAttribute('data-id')));
+    if (!t) return;
+    tooltip.textContent = '';
+    const name = document.createElement('div'); name.className = 't-name'; name.textContent = '「' + t.name + '」 #' + t.id;
+    const text = document.createElement('div'); text.textContent = t.text;
+    tooltip.appendChild(name); tooltip.appendChild(text);
+    tooltip.style.display = 'block';
+    const x = Math.min(e.clientX + 14, window.innerWidth - 320);
+    const y = Math.min(e.clientY + 14, window.innerHeight - 90);
+    tooltip.style.left = Math.max(8, x) + 'px';
+    tooltip.style.top = Math.max(8, y) + 'px';
+  });
+  forest.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+  forest.addEventListener('click', e => {
+    const g = e.target.closest && e.target.closest('.tree');
+    if (g) showCard(state.byId.get(Number(g.getAttribute('data-id'))));
+  });
+  $('card-close').addEventListener('click', () => { card.style.display = 'none'; state.selectedId = null; });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { card.style.display = 'none'; tooltip.style.display = 'none'; }
+  });
+  $('prev-btn').addEventListener('click', () => { if (state.cursor > 0) { state.cursor--; refresh(); } });
+  $('next-btn').addEventListener('click', () => { if (state.cursor < state.viewPages.length - 1) { state.cursor++; refresh(); } });
+  $('sort-btn').addEventListener('click', () => {
+    state.sort = state.sort === 'asc' ? 'desc' : 'asc';
+    state.cursor = 0;
+    refresh();
+  });
+
+  drawBackdrop(forest);
+  renderColors();
+  fetch('submissions.json', { cache: 'no-store' })
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(data => {
+      state.trees = (data && Array.isArray(data.trees)) ? data.trees : [];
+      state.placed = placeAll(state.trees);
+      state.byId = new Map(state.placed.map(t => [t.id, t]));
+      refresh();
+    })
+    .catch(err => {
+      $('status').textContent = '读取 submissions.json 失败：' + err.message + '（请用本地静态服务器或 GitHub Pages 打开，勿直接双击 file://）';
+    });
+
+  window.__forest = { state, placeAll, shape, preferredCell, shadeHex, refresh };
+})();
+</script>
+</body>
+</html>
